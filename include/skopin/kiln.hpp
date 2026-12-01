@@ -64,8 +64,15 @@ public:
     void unload(const std::string& mark);
 
 private:
-    // Поля и приватные методы добавляйте здесь.
-    // Публичные сигнатуры выше менять нельзя: тесты собираются против них.
+    struct LoadedWare {
+        Ware ware;
+        bool glazed = false;
+    };
+
+    Cone cone_ = Cone::Cold;
+    Door door_ = Door::Closed;
+    int stokes_ = 0;
+    std::vector<LoadedWare> stack_;
 };
 
 }  // namespace skopin

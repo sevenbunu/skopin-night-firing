@@ -1,56 +1,127 @@
 #include "skopin/kiln.hpp"
 
-#include <stdexcept>
-
 namespace skopin {
 
-Kiln::Kiln() {
-    throw std::logic_error("Kiln: реализуйте");
-}
+Kiln::Kiln() = default;
 
 Cone Kiln::cone() const {
-    throw std::logic_error("Kiln::cone: реализуйте");
+    return cone_;
 }
 
 Door Kiln::door() const {
-    throw std::logic_error("Kiln::door: реализуйте");
+    return door_;
 }
 
 int Kiln::stokes() const {
-    throw std::logic_error("Kiln::stokes: реализуйте");
+    return stokes_;
 }
 
 std::vector<Ware> Kiln::stack() const {
-    throw std::logic_error("Kiln::stack: реализуйте");
+    std::vector<Ware> result;
+    for (const LoadedWare& item : stack_) {
+        result.push_back(item.ware);
+    }
+    return result;
 }
 
 void Kiln::open() {
-    // Повторное открытие и открытие на поливном конусе — KilnError.
-    throw std::logic_error("Kiln::open: реализуйте");
+    if (door_ == Door::Open || cone_ == Cone::Glaze) {
+        throw KilnError("Cannot open door");
+    }
+    door_ = Door::Open;
 }
 
 void Kiln::close() {
-    throw std::logic_error("Kiln::close: реализуйте");
+    if (door_ == Door::Closed) {
+        throw KilnError("Door is already closed");
+    }
+    door_ = Door::Closed;
 }
 
 void Kiln::fire() {
-    // Отказ не тратит такт и не поднимает конус наполовину.
-    throw std::logic_error("Kiln::fire: реализуйте");
+    if (door_ != Door::Closed || cone_ == Cone::Glaze) {
+        throw KilnError("Cannot raise heat");
+    }
+    for (const LoadedWare& item : stack_) {
+        if (item.ware.thickness_mm > kCrackThicknessMm) {
+            throw KilnError("Ware is too thick");
+        }
+        if (cone_ == Cone::Bisque && item.ware.program == Program::Bisque) {
+            throw KilnError("Bisque cannot reach glaze heat");
+        }
+    }
+
+    if (cone_ == Cone::Cold) {
+        cone_ = Cone::Bisque;
+    } else {
+        cone_ = Cone::Glaze;
+        for (LoadedWare& item : stack_) {
+            item.glazed = true;
+        }
+    }
+    ++stokes_;
 }
 
 void Kiln::cool() {
-    // Ровно один конус вниз. Полива, не видевшая поливного огня, остыть не даёт.
-    throw std::logic_error("Kiln::cool: реализуйте");
+    if (door_ != Door::Closed || cone_ == Cone::Cold) {
+        throw KilnError("Cannot lower heat");
+    }
+    if (cone_ == Cone::Bisque) {
+        for (const LoadedWare& item : stack_) {
+            if (item.ware.program == Program::Glaze && !item.glazed) {
+                throw KilnError("Glaze has not been fired yet");
+            }
+        }
+    }
+
+    if (cone_ == Cone::Glaze) {
+        cone_ = Cone::Bisque;
+    } else {
+        cone_ = Cone::Cold;
+    }
+    ++stokes_;
 }
 
-void Kiln::load(const Ware&) {
-    // Внутри должна оказаться копия. Дверцу load сам не открывает.
-    throw std::logic_error("Kiln::load: реализуйте");
+void Kiln::load(const Ware& ware) {
+    if (door_ != Door::Open) {
+        throw KilnError("Door is closed");
+    }
+    if (cone_ == Cone::Glaze ||
+        (cone_ == Cone::Bisque && ware.program != Program::Glaze)) {
+        throw KilnError("Cannot load at this heat");
+    }
+    if (validateWare(ware)) {
+        throw KilnError("Invalid ware");
+    }
+    if (ware.kind == WareKind::Sagger && !stack_.empty()) {
+        throw KilnError("Sagger needs an empty kiln");
+    }
+    for (const LoadedWare& item : stack_) {
+        if (item.ware.mark == ware.mark) {
+            throw KilnError("Duplicate mark");
+        }
+        if (item.ware.kind == WareKind::Sagger) {
+            throw KilnError("Kiln contains a sagger");
+        }
+    }
+    if (!fitsInKiln(stack(), ware)) {
+        throw KilnError("Not enough height");
+    }
+    stack_.push_back({ware, false});
 }
 
-void Kiln::unload(const std::string&) {
-    // Снимается только верх стопки. Поливу с утильного конуса не снимают.
-    throw std::logic_error("Kiln::unload: реализуйте");
+void Kiln::unload(const std::string& mark) {
+    if (door_ != Door::Open || stack_.empty()) {
+        throw KilnError("Cannot unload ware");
+    }
+    const Ware& top = stack_.back().ware;
+    if (top.mark != mark) {
+        throw KilnError("Only the top ware can be unloaded");
+    }
+    if (top.program == Program::Glaze && cone_ != Cone::Cold) {
+        throw KilnError("Glaze must cool first");
+    }
+    stack_.pop_back();
 }
 
 }  // namespace skopin
